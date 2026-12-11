@@ -40,6 +40,19 @@ main { grid-column:2; min-width:0 }
 .auth-card{width:min(420px,100%);background:#fff;border:1px solid #e7eaf0;border-radius:12px;padding:28px;box-shadow:0 12px 40px rgba(34,49,78,.08)}
 .auth-logo{display:block;width:min(240px,100%);max-height:150px;height:auto;object-fit:contain;margin:0 auto 12px}
 .brand-logo-platform{width:150px;height:100px;border-radius:8px}
+.auth-page-motion{position:relative;isolation:isolate;overflow:hidden;background:#071126}
+.auth-ambient{position:absolute;z-index:-1;inset:0;overflow:hidden;background:radial-gradient(ellipse at 18% 22%,rgba(0,119,255,.28),transparent 42%),radial-gradient(ellipse at 80% 75%,rgba(111,47,255,.24),transparent 45%),linear-gradient(135deg,#050b1a,#091b3a 55%,#090d25)}
+.auth-ambient:before{content:"";position:absolute;inset:-45%;background:conic-gradient(from 25deg at 48% 50%,transparent 0deg,rgba(0,179,255,.18) 70deg,transparent 145deg,rgba(128,74,255,.2) 230deg,transparent 320deg);filter:blur(100px);animation:auth-aurora-drift 28s ease-in-out infinite alternate}
+.auth-ambient:after{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(132,185,255,.055) 1px,transparent 1px),linear-gradient(90deg,rgba(132,185,255,.055) 1px,transparent 1px);background-size:64px 64px;mask-image:radial-gradient(ellipse at center,#000 5%,transparent 75%);opacity:.48}
+.auth-ambient-orb{position:absolute;width:min(44vw,520px);aspect-ratio:1;border-radius:50%;filter:blur(22px);opacity:.36;mix-blend-mode:screen;animation:auth-orb-float 19s ease-in-out infinite alternate}
+.auth-ambient-orb-blue{left:-12%;top:18%;background:radial-gradient(circle at 60% 45%,rgba(0,196,255,.82),rgba(17,89,255,.12) 65%,transparent 72%)}
+.auth-ambient-orb-violet{right:-10%;bottom:-22%;background:radial-gradient(circle at 45% 45%,rgba(161,86,255,.72),rgba(48,75,255,.12) 65%,transparent 72%);animation-delay:-8s}
+.auth-ambient-mark{position:absolute;width:min(78vw,1050px);max-height:90vh;object-fit:contain;right:-7%;top:50%;transform:translateY(-50%);opacity:.13;mix-blend-mode:screen;filter:saturate(1.25);animation:auth-mark-drift 30s ease-in-out infinite alternate}
+.auth-page-motion .auth-card{position:relative;z-index:1;background:rgba(255,255,255,.94);border-color:rgba(255,255,255,.62);box-shadow:0 28px 90px rgba(0,0,0,.32);backdrop-filter:blur(18px)}
+@keyframes auth-aurora-drift{from{transform:translate3d(-4%,-2%,0) rotate(-8deg) scale(1)}to{transform:translate3d(5%,3%,0) rotate(12deg) scale(1.12)}}
+@keyframes auth-orb-float{from{transform:translate3d(-2%,2%,0) scale(.92)}to{transform:translate3d(6%,-5%,0) scale(1.08)}}
+@keyframes auth-mark-drift{from{translate:0 -1.5%;scale:1}to{translate:-2% 1.5%;scale:1.04}}
+@media(prefers-reduced-motion:reduce){.auth-ambient:before,.auth-ambient-orb,.auth-ambient-mark{animation:none}}
 .auth-card h1{font-size:21px;text-align:center;margin:0 0 7px}
 .settings-card textarea{width:100%;margin-top:6px;border:1px solid #dde3eb;border-radius:6px;background:#fff;min-height:82px;padding:9px;font-size:12px;line-height:1.5;resize:vertical;outline:none}
 .settings-card textarea:disabled,.settings-card input:disabled,.settings-card select:disabled{background:#f6f7f9;color:#7d8797}

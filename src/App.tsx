@@ -108,11 +108,22 @@ function AuthGate() {
 }
 
 function SetupScreen() {
-  return <CenteredState><div className="auth-card"><img className="auth-logo" src={mainImage} alt="AI Reporting Assistant"/><h1>Connect Supabase</h1><p>Add <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> to your local <code>.env</code>, then restart the dev server.</p></div></CenteredState>
+  return <AuthPage><div className="auth-card"><img className="auth-logo" src={mainImage} alt="AI Reporting Assistant"/><h1>Connect Supabase</h1><p>Add <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> to your local <code>.env</code>, then restart the dev server.</p></div></AuthPage>
 }
 
 function CenteredState({ children }: { children: ReactNode }) {
   return <div className="auth-page">{children}</div>
+}
+
+function AuthPage({ children }: { children: ReactNode }) {
+  return <div className="auth-page auth-page-motion">
+    <div className="auth-ambient" aria-hidden="true">
+      <span className="auth-ambient-orb auth-ambient-orb-blue"/>
+      <span className="auth-ambient-orb auth-ambient-orb-violet"/>
+      <img className="auth-ambient-mark" src={mainImage} alt=""/>
+    </div>
+    {children}
+  </div>
 }
 
 function SignIn({ initialError }: { initialError: string }) {
@@ -142,7 +153,7 @@ function SignIn({ initialError }: { initialError: string }) {
     setSubmitting(false)
   }
 
-  return <CenteredState><form className="auth-card" onSubmit={submit}>
+  return <AuthPage><form className="auth-card" onSubmit={submit}>
     <img className="auth-logo" src={mainImage} alt="AI Reporting Assistant"/>
     <h1>{resetMode ? 'Reset password' : 'Sign in'}</h1>
     <p>{resetMode ? 'Enter your account email and we’ll send password reset instructions if the account exists.' : 'Use credentials provided by the platform administrator.'}</p>
@@ -158,7 +169,7 @@ function SignIn({ initialError }: { initialError: string }) {
       {resetMode ? 'Back to sign in' : 'Forgot password?'}
     </button>
     {!resetMode && <small>Organisation access is controlled by the platform administrator.</small>}
-  </form></CenteredState>
+  </form></AuthPage>
 }
 
 function SetPassword({ onComplete, initialSetup = false }: { onComplete: () => void; initialSetup?: boolean }) {
@@ -210,7 +221,7 @@ function SetPassword({ onComplete, initialSetup = false }: { onComplete: () => v
     }
   }
 
-  return <CenteredState><form className="auth-card" onSubmit={submit}>
+  return <AuthPage><form className="auth-card" onSubmit={submit}>
     <img className="auth-logo" src={mainImage} alt="AI Reporting Assistant"/>
     <h1>{initialSetup ? 'Set your password' : 'Choose a new password'}</h1>
     {complete
@@ -224,7 +235,7 @@ function SetPassword({ onComplete, initialSetup = false }: { onComplete: () => v
         {error && <p className="form-error" role="alert">{error}</p>}
         <button className="primary full" type="submit" disabled={submitting}>{submitting ? 'Updating…' : 'Update password'}</button>
       </>}
-  </form></CenteredState>
+  </form></AuthPage>
 }
 
 function PasswordInput(props: InputHTMLAttributes<HTMLInputElement>) {
