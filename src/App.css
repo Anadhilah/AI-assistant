@@ -2,10 +2,14 @@
 .sidebar { position:fixed; inset:0 auto 0 0; width:240px; background:#fff; border-right:1px solid #e7eaf0; display:flex; flex-direction:column; z-index:40; }
 .brand { min-height:190px; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:7px; padding:14px 20px; border-bottom:1px solid #edf0f4; position:relative; }
 .brand-logo { display:block; width:126px; height:126px; object-fit:contain; }
+.brand-logo-placeholder { width:72px!important;height:72px!important;border-radius:18px;background:var(--organisation-primary,#2f63d4);color:#fff;display:grid!important;place-items:center;font-size:16px;font-weight:800; }
+.organisation-switcher { display:flex;flex-direction:column;gap:5px;margin:10px 12px 2px;font-size:10px;color:#8790a1 }
+.organisation-switcher select { width:100%;height:36px;border:1px solid #dde3eb;border-radius:7px;background:#fff;padding:0 8px;font-size:11px;color:#3d4656 }
+.organisation-error { margin:8px 12px 0 }
 .brand-copy { text-align:center; }
 .brand strong,.brand span { display:block }.brand strong{font-size:13px}.brand span{font-size:11px;color:#8790a1;margin-top:2px}
 .close-nav{display:none!important;margin-left:auto}
-.sidebar nav { padding:18px 12px; display:flex; flex-direction:column; gap:5px }
+.sidebar nav { min-height:0; flex:1; overflow-y:auto; padding:18px 12px; display:flex; flex-direction:column; gap:5px }
 .nav-link { height:44px;padding:0 12px;border-radius:7px;display:flex;align-items:center;gap:11px;text-decoration:none;color:#687188;font-size:14px;font-weight:600 }
 .nav-link:hover { background:#f5f7fb }.nav-link.active{background:#edf3ff;color:#245dc2}
 .sidebar-footer { margin-top:auto;border-top:1px solid #edf0f4;height:76px;padding:14px 18px;display:flex;align-items:center;gap:10px }
@@ -41,6 +45,8 @@ main { grid-column:2; min-width:0 }
 .auth-card input{width:100%;height:40px;margin-top:6px;border:1px solid #dde3eb;border-radius:6px;padding:0 10px;font-size:12px}
 .auth-card small{display:block;color:#929aaa;font-size:10px;line-height:1.5;margin-top:14px;text-align:center}
 .auth-card code{background:#f3f5f8;border-radius:4px;padding:1px 4px;font-size:11px}
+.organisation-choice-list{display:grid;gap:8px;margin:16px 0}
+.organisation-choice-list button{width:100%;height:auto;min-height:42px}
 .form-error{color:#b42318!important;background:#fff1f0;border:1px solid #ffd2cf;border-radius:6px;padding:9px 10px;font-size:11px}
 .top-error{margin:8px 20px 0}
 .dashboard-loading{min-height:300px;display:flex;align-items:center;justify-content:center;gap:10px;color:#788396;font-size:13px}

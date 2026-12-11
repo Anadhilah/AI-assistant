@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { Bot, LoaderCircle, Mic, Send, Square, UserRound, Volume2, VolumeX, X } from 'lucide-react'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from './lib/supabase'
+import { useOrganisation } from './lib/organisation'
 import { localDateKey } from './lib/date'
 
 type PendingAction = {
@@ -59,6 +60,7 @@ function actionDetailText(value: unknown) {
 }
 
 function ApplicationAssistant({ user }: { user: User }) {
+  const { activeOrganisation } = useOrganisation()
   const navigate = useNavigate()
   const location = useLocation()
   const client = supabase
@@ -193,6 +195,7 @@ function ApplicationAssistant({ user }: { user: User }) {
     const { error: saveError } = await client.from('messages').insert({
       conversation_id: conversation,
       user_id: user.id,
+      organisation_id: activeOrganisation?.id,
       role: message.role,
       content: message.text,
       provider: message.provider ?? null,
@@ -216,6 +219,7 @@ function ApplicationAssistant({ user }: { user: User }) {
         const { data, error: createError } = await client.from('conversations')
           .insert({
             user_id: user.id,
+            organisation_id: activeOrganisation?.id,
             title: 'Application Assistant',
             conversation_type: 'application_assistant',
             conversation_date: localDateKey(),
@@ -232,6 +236,7 @@ function ApplicationAssistant({ user }: { user: User }) {
       const previousMessages = messages
       const { data, error: invokeError } = await client.functions.invoke<AssistantResponse>('application-assistant', {
         body: {
+          organisation_id: activeOrganisation?.id,
           operation: 'chat',
           model,
           today: localDateKey(),
@@ -297,7 +302,7 @@ function ApplicationAssistant({ user }: { user: User }) {
       const { data, error: invokeError } = await client.functions.invoke<{
         success: boolean
         result?: { type?: string; record?: { id?: string; title?: string }; id?: string; deleted?: boolean; status?: string }
-      }>('application-assistant', { body: { operation, action_id: actionId } })
+      }>('application-assistant', { body: { organisation_id: activeOrganisation?.id, operation, action_id: actionId } })
       if (invokeError) throw new Error(await functionErrorMessage(invokeError, 'application-assistant'))
       if (!data?.success) throw new Error('The server did not confirm the requested action.')
       const status = operation === 'confirm' ? 'applied' : 'cancelled'
@@ -465,15 +470,15 @@ function ApplicationAssistant({ user }: { user: User }) {
   const voiceStatus = voiceState === 'requesting' ? 'Requesting microphone permission…'
     : voiceState === 'recording' ? 'Listening. Speak naturally, then stop when finished.'
       : voiceState === 'transcribing' ? 'Transcribing your voice…'
-        : voiceState === 'sending' ? 'Checking IAC data and preparing a response…'
+        : voiceState === 'sending' ? 'Checking organisation data and preparing a response…'
           : voiceState === 'response' ? speaking ? 'Speaking your reply…' : 'Response ready'
             : voiceTranscript ? 'Could not send your request. Retry or switch to text.' : 'Could not transcribe. Try recording again.'
 
   return <div className={voiceOpen ? 'application-assistant-backdrop voice-mode-active' : 'application-assistant-page-wrap'}>
-      <section className={`application-assistant-panel${voiceOpen ? ' voice-mode-active' : ' application-assistant-page'}`} role={voiceOpen ? 'dialog' : undefined} aria-modal={voiceOpen || undefined} aria-label="IAC application assistant">
+      <section className={`application-assistant-panel${voiceOpen ? ' voice-mode-active' : ' application-assistant-page'}`} role={voiceOpen ? 'dialog' : undefined} aria-modal={voiceOpen || undefined} aria-label="Application assistant">
         <header className="application-assistant-header">
           <div className="application-assistant-mark"><Bot size={21}/></div>
-          <div className="application-assistant-heading"><strong>IAC Application Assistant</strong><span>Search, manage, and navigate with approval</span></div>
+          <div className="application-assistant-heading"><strong>{activeOrganisation?.name ?? 'Organisation'} Assistant</strong><span>Search, manage, and navigate with approval</span></div>
           <select id="application-assistant-model" aria-label="AI model" value={model} onChange={event => { if (isModel(event.target.value)) setModel(event.target.value) }} disabled={sending}>
             <option value="openrouter/free">OpenRouter auto</option>
             <option value="qwen/qwen3-14b:free">Qwen3 14B (fallback)</option>
@@ -481,7 +486,7 @@ function ApplicationAssistant({ user }: { user: User }) {
         </header>
         <div className="app-assistant-messages" aria-live="polite">
           {historyLoading && <div className="app-assistant-loading"><LoaderCircle className="spin" size={15}/>Loading saved assistant history…</div>}
-          {!historyLoading && messages.length === 0 && <div className="app-assistant-message assistant"><div className="app-assistant-message-avatar"><Bot size={14}/></div><div className="app-assistant-message-content"><p>Hi. Ask me to find IAC records, prepare a report, manage an event, or open a page. I’ll ask before changing records.</p></div></div>}
+          {!historyLoading && messages.length === 0 && <div className="app-assistant-message assistant"><div className="app-assistant-message-avatar"><Bot size={14}/></div><div className="app-assistant-message-content"><p>Hi. Ask me to find organisation records, prepare a report, manage an event, or open a page. I’ll ask before changing records.</p></div></div>}
           {messages.map((message, index) => <div className={`app-assistant-message ${message.role}`} key={`${index}-${message.role}`}>
             <div className="app-assistant-message-avatar">{message.role === 'assistant' ? <Bot size={14}/> : <UserRound size={14}/>}</div>
             <div className="app-assistant-message-content"><p>{message.text}</p>{message.provider && message.model && <small className="app-assistant-message-model">{message.provider} · {message.model}</small>}</div>
@@ -498,7 +503,7 @@ function ApplicationAssistant({ user }: { user: User }) {
                   <button className="secondary" onClick={() => void handleAction(action.id, 'cancel')} disabled={sending}>Cancel</button>
                 </div>}
           </section>)}
-          {sending && <div className="app-assistant-loading"><LoaderCircle className="spin" size={15}/>Working with your IAC data…</div>}
+          {sending && <div className="app-assistant-loading"><LoaderCircle className="spin" size={15}/>Working with your organisation data…</div>}
           <div ref={messagesEndRef}/>
         </div>
         {error && <p className="form-error app-assistant-error" role="alert">{error}</p>}
@@ -511,7 +516,7 @@ function ApplicationAssistant({ user }: { user: User }) {
         </form>
         {voiceOpen && <div className="app-assistant-voice-backdrop">
           <section className="voice-dialog app-assistant-voice" role="dialog" aria-modal="true" aria-labelledby="app-voice-title">
-            <div className="voice-dialog-heading"><div><p className="eyebrow">VOICE CONTROL</p><h2 id="app-voice-title">Talk to IAC Assistant</h2></div><button className="icon-button" onClick={closeVoice} aria-label="Close voice mode"><X size={18}/></button></div>
+            <div className="voice-dialog-heading"><div><p className="eyebrow">VOICE CONTROL</p><h2 id="app-voice-title">Talk to the application assistant</h2></div><button className="icon-button" onClick={closeVoice} aria-label="Close voice mode"><X size={18}/></button></div>
             <div className={`voice-orb-stage ${orbState}`} aria-hidden="true"><div className="voice-orb-aura"/><div className="voice-orb"><div className="voice-orb-dots"><span/><span/><span/></div></div></div>
             <p className={`voice-status ${voiceState}`} role="status" aria-live="polite">{voiceStatus}</p>
             {voiceState === 'recording' && <button className="primary full voice-main-action" onClick={stopRecording}><Square size={15}/>Stop & send</button>}
@@ -521,7 +526,7 @@ function ApplicationAssistant({ user }: { user: User }) {
               : void startVoice()} disabled={sending}>
               <Mic size={15}/>{voiceTranscript ? 'Retry request' : 'Try microphone again'}
             </button></div>}
-            {voiceState === 'sending' && <div className="voice-progress"><LoaderCircle className="spin" size={18}/>Retrieving IAC data securely…</div>}
+            {voiceState === 'sending' && <div className="voice-progress"><LoaderCircle className="spin" size={18}/>Retrieving organisation data securely…</div>}
             {voiceState === 'response' && <div className="voice-actions">
               <button className="secondary" onClick={() => { const next = !muted; setMuted(next); if (next) stopSpeaking(); else speakText(voiceResponse) }}>{muted ? <VolumeX size={15}/> : <Volume2 size={15}/>} {muted ? 'Unmute' : 'Mute'}</button>
               {speaking && <button className="secondary" onClick={stopSpeaking}><Square size={14}/>Interrupt</button>}

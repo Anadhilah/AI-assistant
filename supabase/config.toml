@@ -1,5 +1,8 @@
 project_id = "iac-report-assistant"
 
+[auth]
+enable_signup = false
+
 [functions.gemini-chat]
 verify_jwt = true
 

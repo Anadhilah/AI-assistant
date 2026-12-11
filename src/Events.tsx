@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { Bell, CalendarDays, Check, Clock3, LoaderCircle, Pencil, Plus, RefreshCw, X } from 'lucide-react'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from './lib/supabase'
+import { useOrganisation } from './lib/organisation'
 
 type Recurrence = 'once' | 'daily' | 'weekly' | 'monthly'
 type OccurrenceStatus = 'scheduled' | 'needs_details' | 'completed' | 'cancelled'
@@ -225,6 +226,8 @@ function getFunctionError(error: { message: string; context?: unknown }) {
 }
 
 export function EventsPage({ user }: { user: User }) {
+  const { activeOrganisation } = useOrganisation()
+  const activeOrganisationId = activeOrganisation?.id
   const [searchParams, setSearchParams] = useSearchParams()
   const client = supabase
   const today = localDateKey()
@@ -259,15 +262,15 @@ export function EventsPage({ user }: { user: User }) {
   const vapidPublicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY?.trim() ?? ''
 
   useEffect(() => {
-    if (!client) return
+    if (!client || !activeOrganisationId) return
 
     let active = true
     const load = async () => {
       setError('')
       try {
         const [scheduleResult, firstOccurrencePage] = await Promise.all([
-          client.from('event_schedules').select('*').eq('user_id', user.id).order('start_date', { ascending: true }),
-          client.from('event_occurrences').select('*', { count: 'exact' }).eq('user_id', user.id)
+          client.from('event_schedules').select('*').eq('organisation_id', activeOrganisationId).eq('user_id', user.id).order('start_date', { ascending: true }),
+          client.from('event_occurrences').select('*', { count: 'exact' }).eq('organisation_id', activeOrganisationId).eq('user_id', user.id)
             .or(`status.in.(scheduled,needs_details),and(status.eq.completed,occurrence_date.gte.${shiftDateKey(today, -30)})`)
             .order('starts_at', { ascending: true })
             .range(0, 999),
@@ -281,6 +284,7 @@ export function EventsPage({ user }: { user: User }) {
         const pageSize = 1000
         for (let offset = pageSize; offset < firstOccurrencePage.count; offset += pageSize) {
           const { data, error: pageError } = await client.from('event_occurrences').select('*')
+            .eq('organisation_id', activeOrganisationId)
             .eq('user_id', user.id)
             .or(`status.in.(scheduled,needs_details),and(status.eq.completed,occurrence_date.gte.${shiftDateKey(today, -30)})`)
             .order('starts_at', { ascending: true })
@@ -300,7 +304,7 @@ export function EventsPage({ user }: { user: User }) {
     }
     void load()
     return () => { active = false }
-  }, [client, revision, today, user.id])
+  }, [client, revision, today, user.id, activeOrganisationId])
 
   useEffect(() => {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) return
@@ -427,6 +431,7 @@ export function EventsPage({ user }: { user: User }) {
     try {
       const payload = {
         user_id: user.id,
+        organisation_id: activeOrganisation?.id,
         title: scheduleForm.title.trim(),
         category: scheduleForm.category.trim(),
         facility: scheduleForm.facility.trim() || null,
@@ -559,7 +564,7 @@ export function EventsPage({ user }: { user: User }) {
       }
 
       const prompt = [
-        'A scheduled IAC activity has happened. Prepare a create preview for Activity History using only the facts below.',
+        'A scheduled activity has happened. Prepare a create preview for Activity History using only the facts below.',
         'Do not invent participant counts, organisations, challenges, or other missing facts. Ask a focused follow-up question if the title, category, or actual date is unclear.',
         `Scheduled activity: ${selectedOccurrence.title}`,
         `Category: ${selectedOccurrence.category}`,
@@ -639,6 +644,7 @@ export function EventsPage({ user }: { user: User }) {
       if (!p256dh || !auth) throw new Error('The browser returned an incomplete push subscription.')
       const { error: saveError } = await client.from('push_subscriptions').upsert({
         user_id: user.id,
+        organisation_id: activeOrganisation?.id,
         endpoint: subscription.endpoint,
         p256dh: encodeBase64Url(p256dh),
         auth: encodeBase64Url(auth),

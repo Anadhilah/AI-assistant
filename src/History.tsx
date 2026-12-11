@@ -4,6 +4,7 @@ import { Activity, CalendarDays, ChevronLeft, ChevronRight, List, LoaderCircle, 
 import type { User } from '@supabase/supabase-js'
 import { supabase } from './lib/supabase'
 import { formatDate, localDateKey } from './lib/date'
+import { useOrganisation } from './lib/organisation'
 
 type ActivityStatus = 'Draft' | 'Confirmed' | 'Archived'
 type IacActivity = {
@@ -13,6 +14,8 @@ type IacActivity = {
 }
 
 function History({ user }: { user: User }) {
+  const { activeOrganisation } = useOrganisation()
+  const activeOrganisationId = activeOrganisation?.id
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedActivityId = searchParams.get('activity_id')
   const [items, setItems] = useState<IacActivity[]>([])
@@ -34,7 +37,7 @@ function History({ user }: { user: User }) {
   const fields = 'id,title,category,facility,description,activity_date,start_time,end_time,participants,organisation,challenges,status'
 
   useEffect(() => {
-    if (!client) return
+    if (!client || !activeOrganisationId) return
     let active = true
     const loadActivities = async () => {
       setLoading(true)
@@ -43,6 +46,7 @@ function History({ user }: { user: User }) {
         const pageSize = 1000
         const getPage = (from: number, to: number) => client.from('activities')
           .select(fields, { count: 'exact' })
+          .eq('organisation_id', activeOrganisationId)
           .eq('user_id', user.id)
           .order('activity_date', { ascending: false })
           .order('id', { ascending: true })
@@ -79,7 +83,7 @@ function History({ user }: { user: User }) {
     }
     void loadActivities()
     return () => { active = false }
-  }, [client, fields, user.id])
+  }, [client, fields, user.id, activeOrganisationId])
 
   const viewing = requestedActivityId
     ? items.find(item => item.id === requestedActivityId) ?? null
@@ -124,7 +128,7 @@ function History({ user }: { user: User }) {
     try {
       const result = activity.id
         ? await client.from('activities').update(values).eq('id', activity.id).eq('user_id', user.id).select(fields).single()
-        : await client.from('activities').insert({ ...values, user_id: user.id }).select(fields).single()
+        : await client.from('activities').insert({ ...values, user_id: user.id, organisation_id: activeOrganisation?.id }).select(fields).single()
       if (result.error) throw new Error(`Could not save the activity: ${result.error.message}`)
       const row = result.data
       const saved: IacActivity = {
@@ -208,7 +212,7 @@ function History({ user }: { user: User }) {
 
   return <>
     <div className="history-page-heading">
-      <div><p className="eyebrow">YOUR IAC RECORDS</p><h1>Activity History</h1><p>Browse confirmed activities, drafts, and archived records by date.</p></div>
+      <div><p className="eyebrow">YOUR ORGANISATION RECORDS</p><h1>Activity History</h1><p>Browse confirmed activities, drafts, and archived records by date.</p></div>
       <button className="primary" onClick={() => setEditing({ id: '', title: '', category: 'Training', facility: '', description: '', date: localDateKey(), status: 'Draft' })}><Plus size={18}/>New activity</button>
     </div>
     <div className="history-summary">
@@ -221,7 +225,7 @@ function History({ user }: { user: User }) {
     <div className="history-toolbar">
       <div className="history-filters">
         <div className="search-box"><Search size={17}/><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search activities"/></div>
-        <select value={category} onChange={event => setCategory(event.target.value)} aria-label="Filter by category"><option>All</option><option>Training</option><option>Conference</option><option>Internet Lounge</option><option>General IAC</option></select>
+        <select value={category} onChange={event => setCategory(event.target.value)} aria-label="Filter by category"><option>All</option><option>Training</option><option>Conference</option><option>Internet Lounge</option><option>General</option></select>
       </div>
       <div className="history-view-toggle" role="group" aria-label="Activity display">
         <button className={viewMode === 'list' ? 'active' : ''} aria-pressed={viewMode === 'list'} onClick={() => setViewMode('list')}><List size={16}/>List</button>
@@ -286,7 +290,7 @@ function History({ user }: { user: User }) {
 function ActivityForm({activity,onSave,saving}:{activity:IacActivity;onSave:(a:IacActivity)=>void;saving:boolean}) {
   const [form,setForm]=useState(activity)
   const update=(key:keyof IacActivity,value:any)=>setForm({...form,[key]:value})
-  return <div className="activity-form"><div className="form-grid"><label>Title<input value={form.title} onChange={e=>update('title',e.target.value)} required/></label><label>Date<input type="date" value={form.date} onChange={e=>update('date',e.target.value)} required/></label></div><div className="form-grid"><label>Category<select value={form.category} onChange={e=>update('category',e.target.value)}><option>Training</option><option>Conference</option><option>Internet Lounge</option><option>General IAC</option></select></label><label>Facility<input value={form.facility} onChange={e=>update('facility',e.target.value)}/></label></div><label>Description<textarea value={form.description} onChange={e=>update('description',e.target.value)}/></label><label>Participants<input type="number" min="0" value={form.participants??''} onChange={e=>update('participants',e.target.value?Number(e.target.value):undefined)}/></label><div className="preview-actions"><button className="secondary" disabled={!form.title.trim()||!form.date||saving} onClick={()=>onSave({...form,status:'Draft'})}>Save draft</button><button className="primary" disabled={!form.title.trim()||!form.date||saving} onClick={()=>onSave({...form,status:'Confirmed'})}>{saving?'Saving…':'Confirm & save'}</button></div></div>
+  return <div className="activity-form"><div className="form-grid"><label>Title<input value={form.title} onChange={e=>update('title',e.target.value)} required/></label><label>Date<input type="date" value={form.date} onChange={e=>update('date',e.target.value)} required/></label></div><div className="form-grid"><label>Category<select value={form.category} onChange={e=>update('category',e.target.value)}><option>Training</option><option>Conference</option><option>Internet Lounge</option><option>General</option></select></label><label>Facility<input value={form.facility} onChange={e=>update('facility',e.target.value)}/></label></div><label>Description<textarea value={form.description} onChange={e=>update('description',e.target.value)}/></label><label>Participants<input type="number" min="0" value={form.participants??''} onChange={e=>update('participants',e.target.value?Number(e.target.value):undefined)}/></label><div className="preview-actions"><button className="secondary" disabled={!form.title.trim()||!form.date||saving} onClick={()=>onSave({...form,status:'Draft'})}>Save draft</button><button className="primary" disabled={!form.title.trim()||!form.date||saving} onClick={()=>onSave({...form,status:'Confirmed'})}>{saving?'Saving…':'Confirm & save'}</button></div></div>
 }
 
 export default History

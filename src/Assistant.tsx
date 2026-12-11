@@ -3,6 +3,7 @@ import { Bot, LoaderCircle, Mic, Square, UserRound, Volume2, VolumeX, X } from '
 import type { User } from '@supabase/supabase-js'
 import { supabase } from './lib/supabase'
 import { formatDate, localDateKey } from './lib/date'
+import { useOrganisation } from './lib/organisation'
 
 type ActivityRecordData = {
   id: string
@@ -32,6 +33,7 @@ function isAiTarget(value: string): value is AiTarget {
   return value === 'auto' || value === 'gemini-4-hydrogen' || value === 'gemini-3.5-flash-lite' || value === 'qwen-openrouter' || value === 'openrouter-free'
 }
 function Assistant({ user }: { user: User }) {
+  const { activeOrganisation } = useOrganisation()
   const [input, setInput] = useState('')
   const [target, setTarget] = useState<AiTarget>('auto')
   const [conversationDate, setConversationDate] = useState(() => localDateKey())
@@ -164,7 +166,7 @@ function Assistant({ user }: { user: User }) {
       if (!activeConversationId) {
         const { data, error: conversationError } = await client
           .from('conversations')
-          .insert({ user_id: user.id, title: `Daily log ${conversationDate}`, conversation_type: 'daily_log', conversation_date: conversationDate })
+          .insert({ user_id: user.id, organisation_id: activeOrganisation?.id, title: `Daily log ${conversationDate}`, conversation_type: 'daily_log', conversation_date: conversationDate })
           .select('id')
           .single()
         if (conversationError) throw new Error(`Could not create this day's conversation: ${conversationError.message}`)
@@ -176,6 +178,7 @@ function Assistant({ user }: { user: User }) {
       const { error: saveUserError } = await client.from('messages').insert({
         conversation_id: activeConversationId,
         user_id: user.id,
+        organisation_id: activeOrganisation?.id,
         role: 'user',
         content: text,
       })
@@ -196,6 +199,7 @@ function Assistant({ user }: { user: User }) {
         action: ActivityAction | null
       }>('gemini-chat', {
         body: {
+          organisation_id: activeOrganisation?.id,
           target: voiceSessionId === undefined ? target : 'qwen-openrouter',
           activityAssistant: true,
           today: localDateKey(),
@@ -239,6 +243,7 @@ function Assistant({ user }: { user: User }) {
       const { error: saveAssistantError } = await client.from('messages').insert({
         conversation_id: activeConversationId,
         user_id: user.id,
+        organisation_id: activeOrganisation?.id,
         role: 'assistant',
         content: assistantMessage.text,
         provider: assistantMessage.provider,
@@ -289,7 +294,7 @@ function Assistant({ user }: { user: User }) {
       const { data, error: invokeError } = await client.functions.invoke<{
         success: boolean
         actionType: 'create' | 'update' | 'delete'
-      }>('gemini-chat', { body: { operation: 'confirm-activity-action', action: proposal } })
+      }>('gemini-chat', { body: { organisation_id: activeOrganisation?.id, operation: 'confirm-activity-action', action: proposal } })
       if (invokeError) {
         let message = invokeError.message
         if ('context' in invokeError && invokeError.context instanceof Response) {
@@ -487,7 +492,6 @@ function Assistant({ user }: { user: User }) {
       start_time: 'Start time',
       end_time: 'End time',
       participants: 'Participants',
-      organisation: 'Organisation',
       challenges: 'Challenges',
       additional_notes: 'Additional notes',
       status: 'Status',
@@ -536,7 +540,7 @@ function Assistant({ user }: { user: User }) {
     </section>
   }
 
-  const suggestions = ['Help me document an IAC workshop', 'What details should I record for an official visit?', 'Help me outline a monthly report']
+  const suggestions = ['Help me document a workshop', 'What details should I record for an official visit?', 'Help me outline a monthly report']
   const orbState = voiceError
     ? 'error'
     : voiceState === 'recording'
@@ -556,7 +560,7 @@ function Assistant({ user }: { user: User }) {
     <section className="assistant-card">
       <div className="assistant-heading">
         <div className="ai-avatar"><Bot size={22}/></div>
-        <div className="assistant-title"><h1>IAC Assistant</h1><p>Daily conversations are saved · choose a date to revisit them</p></div>
+        <div className="assistant-title"><h1>{activeOrganisation?.name ?? 'Organisation'} Assistant</h1><p>Daily conversations are saved · choose a date to revisit them</p></div>
         <label className="conversation-date-label">Conversation date<input type="date" value={conversationDate} onChange={event => changeConversationDate(event.target.value)} disabled={sending || historyLoading}/></label>
         <label className="model-select-label">AI model<select value={target} onChange={event => { if (isAiTarget(event.target.value)) setTarget(event.target.value) }} disabled={sending}><option value="auto">Automatic (free fallbacks)</option><option value="gemini-4-hydrogen">Gemini 4 Hydrogen</option><option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite</option><option value="qwen-openrouter">Qwen3 14B (OpenRouter)</option><option value="openrouter-free">OpenRouter free models</option></select></label>
       </div>
@@ -572,7 +576,7 @@ function Assistant({ user }: { user: User }) {
     <aside className="assistant-tips"><h3>Try asking</h3>{suggestions.map(suggestion=><button key={suggestion} onClick={()=>void send(suggestion)} disabled={sending || historyLoading}>{suggestion}</button>)}</aside>
     {voiceOpen && <div className="voice-backdrop" role="presentation">
       <section className="voice-dialog" role="dialog" aria-modal="true" aria-labelledby="voice-title">
-        <div className="voice-dialog-heading"><div><p className="eyebrow">VOICE ASSISTANT</p><h2 id="voice-title">Talk to IAC Assistant</h2></div><button className="icon-button" onClick={closeVoice} aria-label="Close voice assistant"><X size={18}/></button></div>
+        <div className="voice-dialog-heading"><div><p className="eyebrow">VOICE ASSISTANT</p><h2 id="voice-title">Talk to your organisation assistant</h2></div><button className="icon-button" onClick={closeVoice} aria-label="Close voice assistant"><X size={18}/></button></div>
         <div className={`voice-orb-stage ${orbState}`} aria-hidden="true">
           <div className="voice-orb-aura"/>
           <div className="voice-orb"><div className="voice-orb-dots"><span/><span/><span/></div></div>
@@ -588,7 +592,7 @@ function Assistant({ user }: { user: User }) {
             ? <button className="primary" onClick={submitTranscript} disabled={sending || !voiceTranscript.trim()}>Send to assistant</button>
             : <button className="primary" onClick={() => void startVoice()} disabled={sending}><Mic size={16}/>Try microphone again</button>}
         </div>}
-        {voiceState === 'sending' && <div className="voice-progress"><LoaderCircle className="spin" size={20}/>Checking your IAC activity records and preparing a reply.</div>}
+        {voiceState === 'sending' && <div className="voice-progress"><LoaderCircle className="spin" size={20}/>Checking your organisation activity records and preparing a reply.</div>}
         {voiceState === 'response' && <>
           <div className="voice-response"><strong>Assistant</strong><p>{voiceResponse}</p></div>
           {voiceActionIndex !== null && messages[voiceActionIndex] && renderActionPreview(messages[voiceActionIndex], voiceActionIndex)}

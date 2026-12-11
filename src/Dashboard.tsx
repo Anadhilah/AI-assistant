@@ -5,6 +5,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import type { User } from '@supabase/supabase-js'
 import { supabase } from './lib/supabase'
 import { formatDate } from './lib/date'
+import { useOrganisation } from './lib/organisation'
 
 type DashboardActivity = {
   id: string
@@ -16,6 +17,8 @@ type DashboardActivity = {
 
 function Dashboard({ user }: { user: User }) {
   const navigate = useNavigate()
+  const { activeOrganisation } = useOrganisation()
+  const activeOrganisationId = activeOrganisation?.id
   const [activities, setActivities] = useState<DashboardActivity[]>([])
   const [reportCount, setReportCount] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -30,7 +33,7 @@ function Dashboard({ user }: { user: User }) {
   const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
 
   useEffect(() => {
-    if (!client) return
+    if (!client || !activeOrganisationId) return
     let active = true
     const load = async () => {
       setLoading(true)
@@ -39,6 +42,7 @@ function Dashboard({ user }: { user: User }) {
         const pageSize = 1000
         const getActivityPage = (from: number, to: number) => client.from('activities')
           .select('id,title,category,facility,activity_date', { count: 'exact' })
+          .eq('organisation_id', activeOrganisationId)
           .eq('status', 'confirmed')
           .gte('activity_date', fromDate)
           .lte('activity_date', todayKey)
@@ -47,7 +51,7 @@ function Dashboard({ user }: { user: User }) {
           .range(from, to)
         const [activityResult, reportResult] = await Promise.all([
           getActivityPage(0, pageSize - 1),
-          client.from('reports').select('id', { count: 'exact', head: true }),
+          client.from('reports').select('id', { count: 'exact', head: true }).eq('organisation_id', activeOrganisationId),
         ])
         if (!active) return
         if (activityResult.error) throw new Error(`Could not load activities: ${activityResult.error.message}`)
@@ -72,14 +76,14 @@ function Dashboard({ user }: { user: User }) {
     }
     void load()
     return () => { active = false }
-  }, [client, fromDate, retry, todayKey])
+  }, [client, fromDate, retry, todayKey, activeOrganisationId])
 
   const currentMonthActivities = activities.filter(activity => activity.activity_date.startsWith(monthKey))
   const trainingCount = currentMonthActivities.filter(activity => activity.category.toLowerCase().includes('training')).length
   const conferenceCount = currentMonthActivities.filter(activity =>
     activity.category.toLowerCase().includes('conference') || (activity.facility ?? '').toLowerCase().includes('conference room'),
   ).length
-  const generalCount = currentMonthActivities.filter(activity => activity.category.toLowerCase().includes('general iac')).length
+  const generalCount = currentMonthActivities.filter(activity => activity.category.toLowerCase().includes('general')).length
   const chart = months.map(month => {
     const key = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}`
     return {
@@ -114,7 +118,7 @@ function Dashboard({ user }: { user: User }) {
       <Stat label="Activities this month" value={currentMonthActivities.length} icon={<Activity size={20}/>} tone="blue"/>
       <Stat label="Training sessions" value={trainingCount} icon={<span>01</span>} tone="purple"/>
       <Stat label="Conference activities" value={conferenceCount} icon={<CalendarDays size={20}/>} tone="orange"/>
-      <Stat label="General IAC activities" value={generalCount} icon={<UserRound size={20}/>} tone="purple"/>
+      <Stat label="General activities" value={generalCount} icon={<UserRound size={20}/>} tone="purple"/>
       <Stat label="Reports generated" value={reportCount} icon={<FileText size={20}/>} tone="green"/>
     </div>
     <div className="dashboard-grid">

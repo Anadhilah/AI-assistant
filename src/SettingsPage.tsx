@@ -2,8 +2,9 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'r
 import { LoaderCircle, Save, Trash2, Upload } from 'lucide-react'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from './lib/supabase'
+import { useOrganisation } from './lib/organisation'
 
-const LOGO_BUCKET = 'iac-organisation-logos'
+const LOGO_BUCKET = 'organisation-logos'
 const MAX_LOGO_SIZE = 5 * 1024 * 1024
 const ALLOWED_LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp']
 
@@ -18,14 +19,16 @@ type SettingsForm = {
 }
 
 function SettingsPage({ user }: { user: User }) {
+  const { activeOrganisation, isPlatformAdmin, refresh } = useOrganisation()
+  const canManageOrganisation = isPlatformAdmin
   const [form, setForm] = useState<SettingsForm>(() => ({
     full_name: typeof user.user_metadata?.full_name === 'string' ? user.user_metadata.full_name : '',
     email: user.email ?? '',
-    organisation: 'Ghana-Korea Information Access Center',
-    assistant_name: 'IAC Assistant',
+    organisation: activeOrganisation?.name ?? '',
+    assistant_name: 'Organisation Assistant',
     report_tone: 'Professional',
     default_export_format: 'pdf',
-    logo_path: null,
+    logo_path: activeOrganisation?.logo_path ?? null,
   }))
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -40,14 +43,14 @@ function SettingsPage({ user }: { user: User }) {
 
   useEffect(() => {
     const client = supabase
-    if (!client) return
+    if (!client || !activeOrganisation) return
     let active = true
 
     const loadSettings = async () => {
       setLoading(true)
       const { data, error: loadError } = await client
         .from('profiles')
-        .select('full_name, email, organisation, assistant_name, report_tone, default_export_format, logo_path')
+        .select('full_name, email, organisation, assistant_name, report_tone, default_export_format')
         .eq('id', user.id)
         .maybeSingle()
 
@@ -64,17 +67,17 @@ function SettingsPage({ user }: { user: User }) {
       setForm({
         full_name: data?.full_name ?? metadataName,
         email: user.email ?? data?.email ?? '',
-        organisation: data?.organisation ?? 'Ghana-Korea Information Access Center',
-        assistant_name: data?.assistant_name ?? 'IAC Assistant',
+        organisation: activeOrganisation.name,
+        assistant_name: data?.assistant_name ?? 'Organisation Assistant',
         report_tone: data?.report_tone ?? 'Professional',
         default_export_format: data?.default_export_format ?? 'pdf',
-        logo_path: data?.logo_path ?? null,
+        logo_path: activeOrganisation.logo_path,
       })
 
-      if (data?.logo_path) {
+      if (activeOrganisation.logo_path) {
         const { data: signedUrl, error: logoError } = await client.storage
           .from(LOGO_BUCKET)
-          .createSignedUrl(data.logo_path, 60 * 60)
+          .createSignedUrl(activeOrganisation.logo_path, 60 * 60)
         if (!active) return
         if (logoError) setError(`Settings loaded, but the saved logo could not be displayed: ${logoError.message}`)
         else setSavedLogoUrl(signedUrl.signedUrl)
@@ -86,7 +89,7 @@ function SettingsPage({ user }: { user: User }) {
     return () => {
       active = false
     }
-  }, [user])
+  }, [user, activeOrganisation])
 
   useEffect(() => () => {
     if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current)
@@ -134,11 +137,19 @@ function SettingsPage({ user }: { user: User }) {
       setError('Supabase is not configured.')
       return
     }
+    if (!activeOrganisation) {
+      setError('Select an organisation before changing settings.')
+      return
+    }
     const fullName = form.full_name.trim()
     const organisation = form.organisation.trim()
     const assistantName = form.assistant_name.trim()
     if (!fullName || !organisation || !assistantName) {
       setError('Full name, organisation name, and assistant name are required.')
+      return
+    }
+    if ((logoFile || removeLogo || organisation !== activeOrganisation.name) && !canManageOrganisation) {
+      setError('Only the platform administrator can change an organisation name or logo.')
       return
     }
 
@@ -151,7 +162,7 @@ function SettingsPage({ user }: { user: User }) {
 
     if (logoFile) {
       const extension = logoFile.type === 'image/png' ? 'png' : logoFile.type === 'image/webp' ? 'webp' : 'jpg'
-      uploadedLogoPath = `${user.id}/${crypto.randomUUID()}.${extension}`
+      uploadedLogoPath = `${activeOrganisation.id}/${crypto.randomUUID()}.${extension}`
       const { error: uploadError } = await client.storage
         .from(LOGO_BUCKET)
         .upload(uploadedLogoPath, logoFile, { contentType: logoFile.type, upsert: false })
@@ -163,17 +174,15 @@ function SettingsPage({ user }: { user: User }) {
       logoPath = uploadedLogoPath
     }
 
-    const { error: saveError } = await client.from('profiles').upsert({
-      id: user.id,
+    const { error: saveError } = await client.from('profiles').update({
       full_name: fullName,
       email: user.email ?? null,
       organisation,
       assistant_name: assistantName,
       report_tone: form.report_tone,
       default_export_format: form.default_export_format,
-      logo_path: logoPath,
       updated_at: new Date().toISOString(),
-    }, { onConflict: 'id' })
+    }).eq('id', user.id)
 
     if (saveError) {
       let cleanupMessage = ''
@@ -184,6 +193,28 @@ function SettingsPage({ user }: { user: User }) {
       setError(`Settings could not be saved: ${saveError.message}.${cleanupMessage}`)
       setSaving(false)
       return
+    }
+
+    if (canManageOrganisation) {
+      const { error: organisationSaveError } = await client
+        .from('organisations')
+        .update({
+          name: organisation,
+          logo_path: logoPath,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', activeOrganisation.id)
+
+      if (organisationSaveError) {
+        let cleanupMessage = ''
+        if (uploadedLogoPath) {
+          const { error: cleanupError } = await client.storage.from(LOGO_BUCKET).remove([uploadedLogoPath])
+          if (cleanupError) cleanupMessage = ` The uploaded logo could not be cleaned up: ${cleanupError.message}`
+        }
+        setError(`Your profile preferences were saved, but organisation branding could not be saved: ${organisationSaveError.message}.${cleanupMessage}`)
+        setSaving(false)
+        return
+      }
     }
 
     setForm(current => ({ ...current, full_name: fullName, email: user.email ?? '', organisation, assistant_name: assistantName, logo_path: logoPath }))
@@ -210,6 +241,7 @@ function SettingsPage({ user }: { user: User }) {
     } else if (!logoPath) {
       setSavedLogoUrl(null)
     }
+    if (canManageOrganisation) await refresh()
 
     const { error: metadataError } = await client.auth.updateUser({ data: { full_name: fullName } })
     if (metadataError) {
@@ -240,7 +272,7 @@ function SettingsPage({ user }: { user: User }) {
 
         <section className="card settings-card">
           <h2>Organisation</h2>
-          <label>Organisation name<input required maxLength={200} value={form.organisation} onChange={event => updateForm('organisation', event.target.value)} /></label>
+          <label>Organisation name<input required maxLength={200} value={form.organisation} onChange={event => updateForm('organisation', event.target.value)} disabled={!canManageOrganisation} /></label>
           <div className="logo-picker">
             <div className="logo-preview">
               {displayedLogo
@@ -249,9 +281,9 @@ function SettingsPage({ user }: { user: User }) {
             </div>
             <div className="logo-picker-actions">
               <label className="secondary logo-upload-button">Choose logo
-                <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp" onChange={selectLogo} />
+                <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp" onChange={selectLogo} disabled={!canManageOrganisation} />
               </label>
-              {(form.logo_path || logoFile) && !removeLogo &&
+              {(form.logo_path || logoFile) && !removeLogo && canManageOrganisation &&
                 <button className="secondary logo-remove-button" type="button" onClick={() => {
                   setRemoveLogo(true)
                   setLogoFile(null)
@@ -259,7 +291,7 @@ function SettingsPage({ user }: { user: User }) {
                   setError('')
                   setSuccess('')
                 }}><Trash2 size={14} />Remove</button>}
-              <small>PNG, JPG, or WebP. Maximum size: 5 MB.</small>
+              <small>{canManageOrganisation ? 'PNG, JPG, or WebP. Maximum size: 5 MB. Saving updates the workspace sidebar logo.' : 'Contact an organisation administrator to change its logo.'}</small>
             </div>
           </div>
           {removeLogo && <p className="settings-note">The logo will be removed when you save.</p>}
