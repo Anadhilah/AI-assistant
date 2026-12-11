@@ -33,7 +33,7 @@ function isAiTarget(value: string): value is AiTarget {
   return value === 'auto' || value === 'gemini-4-hydrogen' || value === 'gemini-3.5-flash-lite' || value === 'qwen-openrouter' || value === 'openrouter-free'
 }
 function Assistant({ user }: { user: User }) {
-  const { activeOrganisation } = useOrganisation()
+  const { activeOrganisation, settings } = useOrganisation()
   const [input, setInput] = useState('')
   const [target, setTarget] = useState<AiTarget>('auto')
   const [conversationDate, setConversationDate] = useState(() => localDateKey())
@@ -560,7 +560,7 @@ function Assistant({ user }: { user: User }) {
     <section className="assistant-card">
       <div className="assistant-heading">
         <div className="ai-avatar"><Bot size={22}/></div>
-        <div className="assistant-title"><h1>{activeOrganisation?.name ?? 'Organisation'} Assistant</h1><p>Daily conversations are saved · choose a date to revisit them</p></div>
+        <div className="assistant-title"><h1>{settings?.assistant_name ?? activeOrganisation?.name ?? 'Organisation Assistant'}</h1><p>Daily conversations are saved · choose a date to revisit them</p></div>
         <label className="conversation-date-label">Conversation date<input type="date" value={conversationDate} onChange={event => changeConversationDate(event.target.value)} disabled={sending || historyLoading}/></label>
         <label className="model-select-label">AI model<select value={target} onChange={event => { if (isAiTarget(event.target.value)) setTarget(event.target.value) }} disabled={sending}><option value="auto">Automatic (free fallbacks)</option><option value="gemini-4-hydrogen">Gemini 4 Hydrogen</option><option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite</option><option value="qwen-openrouter">Qwen3 14B (OpenRouter)</option><option value="openrouter-free">OpenRouter free models</option></select></label>
       </div>

@@ -13,17 +13,22 @@ supabase db push
 
 The `20261202150000_application_assistant.sql` migration requires the existing event tables from `20261202130000_events_and_schedules.sql`. It adds assistant conversation separation, confirmation records, and in-app notification storage.
 The `20261202160000_multiple_event_reminders.sql` migration updates event schedules and notification jobs to support multiple reminder offsets while preserving existing reminder settings.
+Apply `20261207120000_multi_tenant_foundation.sql`, `20261207130000_platform_controlled_access.sql`, `20261211130000_multi_organisation_workspaces.sql`, `20261211150000_first_login_password_and_platform_dashboard.sql`, and `20261211160000_platform_password_function_permissions.sql` to enable organisation-scoped records, settings, users, roles, storage policies, first-login password setup, and the platform overview.
 
 Configure the server-side OpenRouter key and deploy the functions:
 
 ```powershell
 supabase secrets set OPENROUTER_API_KEY=your-openrouter-key
+supabase functions deploy set-initial-password
 supabase functions deploy application-assistant
+supabase functions deploy gemini-chat
 supabase functions deploy process-event-notifications
 ```
 
 The application assistant uses `openrouter/free` by default. The Qwen option falls back to `openrouter/free` when that model is unavailable. The function accepts only these configured model IDs.
 If a model returns neither response text nor a tool call, the function retries with the alternate configured model. Event schedules support multiple pre-event reminders.
+Both AI functions verify the signed-in user's active organisation and load that organisation's name, context, terminology, and report preferences. Keep organisation provisioning and platform-role changes in Supabase; do not expose a service-role key to the browser.
+Auth users created after the first-login migration are required to choose their own password before accessing organisation data. The `set-initial-password` Edge Function checks the authenticated account and clears only its own first-login flag; confirm `SUPABASE_SERVICE_ROLE_KEY` is available to the Edge Function runtime.
 
 Voice requests also require the existing `transcribe-audio` function and its server-side Groq key. Microphone access requires HTTPS or localhost and the user's permission.
 

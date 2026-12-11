@@ -17,7 +17,7 @@ type DashboardActivity = {
 
 function Dashboard({ user }: { user: User }) {
   const navigate = useNavigate()
-  const { activeOrganisation } = useOrganisation()
+  const { activeOrganisation, logoUrl } = useOrganisation()
   const activeOrganisationId = activeOrganisation?.id
   const [activities, setActivities] = useState<DashboardActivity[]>([])
   const [reportCount, setReportCount] = useState(0)
@@ -100,6 +100,10 @@ function Dashboard({ user }: { user: User }) {
   return <>
     <section className="dashboard-hero">
       <div className="dashboard-hero-content">
+        <div className="dashboard-organisation-brand">
+          {logoUrl && <img src={logoUrl} alt={`${activeOrganisation?.name ?? 'Organisation'} logo`} />}
+          <strong>{activeOrganisation?.name ?? 'Organisation'}</strong>
+        </div>
         <p className="dashboard-live-label"><span/>LIVE ACTIVITY SNAPSHOT</p>
         <h1>Welcome back, {firstName}</h1>
         <p className="dashboard-hero-date"><CalendarDays size={15}/>{todayLabel}</p>

@@ -7,11 +7,26 @@ export type Organisation = {
   name: string
   slug: string
   organisation_type: string
+  official_email: string | null
+  contact_phone: string | null
+  address: string | null
+  website: string | null
   logo_path: string | null
+  report_heading: string
   primary_color: string
   secondary_color: string
   accent_color: string
   status: 'active' | 'suspended'
+}
+
+export type OrganisationSettings = {
+  report_tone: string
+  default_export_format: 'pdf' | 'docx'
+  assistant_name: string
+  organisation_context: string
+  report_structure: string
+  terminology: string
+  report_guidance: string
 }
 
 export type OrganisationMembership = {
@@ -22,6 +37,7 @@ export type OrganisationMembership = {
 type OrganisationContextValue = {
   organisations: OrganisationMembership[]
   activeOrganisation: Organisation | null
+  settings: OrganisationSettings | null
   activeRole: OrganisationMembership['role'] | null
   isPlatformAdmin: boolean
   accountActive: boolean
@@ -37,6 +53,7 @@ const OrganisationContext = createContext<OrganisationContextValue | null>(null)
 export function OrganisationProvider({ user, children }: { user: User; children: ReactNode }) {
   const [organisations, setOrganisations] = useState<OrganisationMembership[]>([])
   const [activeOrganisation, setActiveOrganisation] = useState<Organisation | null>(null)
+  const [settings, setSettings] = useState<OrganisationSettings | null>(null)
   const [logoUrl, setLogoUrl] = useState<string | null>(null)
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false)
   const [accountActive, setAccountActive] = useState(true)
@@ -59,34 +76,50 @@ export function OrganisationProvider({ user, children }: { user: User; children:
         .maybeSingle()
       if (profileError) throw new Error(profileError.message)
       const activeAccount = profile?.account_status !== 'inactive'
+      const platformAdmin = profile?.platform_role === 'super_admin' && activeAccount
       setAccountActive(activeAccount)
-      setIsPlatformAdmin(profile?.platform_role === 'super_admin' && activeAccount)
+      setIsPlatformAdmin(platformAdmin)
       if (!activeAccount) {
         setOrganisations([])
         setActiveOrganisation(null)
+        setSettings(null)
         setLogoUrl(null)
         setError('This account has been deactivated. Contact the platform administrator.')
         return
       }
 
-      const { data, error: membershipError } = await client
-        .from('organisation_members')
-        .select('role,organisation:organisations(*)')
-        .eq('user_id', user.id)
-        .eq('status', 'active')
-      if (membershipError) throw new Error(membershipError.message)
+      let memberships: OrganisationMembership[]
+      if (platformAdmin) {
+        const { data, error: organisationsError } = await client
+          .from('organisations')
+          .select('*')
+          .eq('status', 'active')
+          .order('name')
+        if (organisationsError) throw new Error(organisationsError.message)
+        memberships = (data ?? []).map(organisation => ({
+          role: 'admin' as const,
+          organisation: organisation as Organisation,
+        }))
+      } else {
+        const { data, error: membershipError } = await client
+          .from('organisation_members')
+          .select('role,organisation:organisations(*)')
+          .eq('user_id', user.id)
+          .eq('status', 'active')
+        if (membershipError) throw new Error(membershipError.message)
 
-      const memberships = (data ?? [])
-        .map(row => {
-          const organisation = row.organisation as Organisation | Organisation[] | null
-          return {
-            role: row.role as OrganisationMembership['role'],
-            organisation: Array.isArray(organisation) ? organisation[0] : organisation,
-          }
-        })
-        .filter((item): item is OrganisationMembership =>
-          Boolean(item.organisation && item.organisation.status === 'active'),
-        )
+        memberships = (data ?? [])
+          .map(row => {
+            const organisation = row.organisation as Organisation | Organisation[] | null
+            return {
+              role: row.role as OrganisationMembership['role'],
+              organisation: Array.isArray(organisation) ? organisation[0] : organisation,
+            }
+          })
+          .filter((item): item is OrganisationMembership =>
+            Boolean(item.organisation && item.organisation.status === 'active'),
+          )
+      }
 
       setOrganisations(memberships)
       const preferredId = profile?.active_organisation_id as string | null
@@ -101,6 +134,26 @@ export function OrganisationProvider({ user, children }: { user: User; children:
       }
       setActiveOrganisation(selected)
 
+      if (selected) {
+        const { data: organisationSettings, error: settingsError } = await client
+          .from('organisation_settings')
+          .select('report_tone,default_export_format,assistant_name,organisation_context,report_structure,terminology,report_guidance')
+          .eq('organisation_id', selected.id)
+          .maybeSingle()
+        if (settingsError) throw new Error(`Could not load organisation preferences: ${settingsError.message}`)
+        setSettings(organisationSettings ?? {
+          report_tone: 'Professional',
+          default_export_format: 'pdf',
+          assistant_name: 'Organisation Assistant',
+          organisation_context: '',
+          report_structure: 'Executive summary\nActivities\nOutcomes\nChallenges\nItems needing confirmation',
+          terminology: '',
+          report_guidance: '',
+        })
+      } else {
+        setSettings(null)
+      }
+
       if (selected?.logo_path) {
         const { data: signed, error: logoError } = await client.storage
           .from('organisation-logos')
@@ -114,6 +167,7 @@ export function OrganisationProvider({ user, children }: { user: User; children:
       setError(loadError instanceof Error ? loadError.message : 'Could not load organisations.')
       setOrganisations([])
       setActiveOrganisation(null)
+      setSettings(null)
       setLogoUrl(null)
     } finally {
       setLoading(false)
@@ -128,16 +182,22 @@ export function OrganisationProvider({ user, children }: { user: User; children:
     const client = supabase
     if (!client) return false
     setLoading(true)
-    const { error: switchError } = await client.rpc('switch_organisation', {
-      p_organisation_id: organisationId,
-    })
-    if (switchError) {
-      setError(switchError.message)
+    try {
+      const { error: switchError } = await client.rpc('switch_organisation', {
+        p_organisation_id: organisationId,
+      })
+      if (switchError) {
+        setError(switchError.message)
+        setLoading(false)
+        return false
+      }
+      await load()
+      return true
+    } catch (switchError) {
+      setError(switchError instanceof Error ? switchError.message : 'Could not switch organisation.')
       setLoading(false)
       return false
     }
-    await load()
-    return true
   }, [load])
 
   const refresh = useCallback(async () => {
@@ -152,6 +212,7 @@ export function OrganisationProvider({ user, children }: { user: User; children:
   const value = useMemo(() => ({
     organisations,
     activeOrganisation,
+    settings,
     activeRole,
     isPlatformAdmin,
     accountActive,
@@ -160,7 +221,7 @@ export function OrganisationProvider({ user, children }: { user: User; children:
     error,
     switchOrganisation,
     refresh,
-  }), [organisations, activeOrganisation, activeRole, isPlatformAdmin, accountActive, logoUrl, loading, error, switchOrganisation, refresh])
+  }), [organisations, activeOrganisation, settings, activeRole, isPlatformAdmin, accountActive, logoUrl, loading, error, switchOrganisation, refresh])
 
   useEffect(() => {
     if (!activeOrganisation) return

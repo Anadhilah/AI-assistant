@@ -579,6 +579,7 @@ export function EventsPage({ user }: { user: User }) {
         action: { type: string; activity?: unknown } | null
       }>('gemini-chat', {
         body: {
+          organisation_id: activeOrganisation?.id,
           target: 'auto',
           activityAssistant: true,
           today: localDateKey(),

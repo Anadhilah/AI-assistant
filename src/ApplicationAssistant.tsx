@@ -60,7 +60,7 @@ function actionDetailText(value: unknown) {
 }
 
 function ApplicationAssistant({ user }: { user: User }) {
-  const { activeOrganisation } = useOrganisation()
+  const { activeOrganisation, settings } = useOrganisation()
   const navigate = useNavigate()
   const location = useLocation()
   const client = supabase
@@ -478,7 +478,7 @@ function ApplicationAssistant({ user }: { user: User }) {
       <section className={`application-assistant-panel${voiceOpen ? ' voice-mode-active' : ' application-assistant-page'}`} role={voiceOpen ? 'dialog' : undefined} aria-modal={voiceOpen || undefined} aria-label="Application assistant">
         <header className="application-assistant-header">
           <div className="application-assistant-mark"><Bot size={21}/></div>
-          <div className="application-assistant-heading"><strong>{activeOrganisation?.name ?? 'Organisation'} Assistant</strong><span>Search, manage, and navigate with approval</span></div>
+          <div className="application-assistant-heading"><strong>{settings?.assistant_name ?? activeOrganisation?.name ?? 'Organisation Assistant'}</strong><span>Search, manage, and navigate with approval</span></div>
           <select id="application-assistant-model" aria-label="AI model" value={model} onChange={event => { if (isModel(event.target.value)) setModel(event.target.value) }} disabled={sending}>
             <option value="openrouter/free">OpenRouter auto</option>
             <option value="qwen/qwen3-14b:free">Qwen3 14B (fallback)</option>

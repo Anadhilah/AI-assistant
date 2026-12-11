@@ -4,8 +4,8 @@ create table if not exists profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   full_name text not null,
   email text,
-  organisation text not null default 'Ghana-Korea Information Access Center',
-  assistant_name text not null default 'IAC Assistant'
+  organisation text not null default 'Organisation',
+  assistant_name text not null default 'Organisation Assistant'
     check (char_length(btrim(assistant_name)) between 1 and 80),
   report_tone text not null default 'Professional'
     check (report_tone in ('Professional', 'Formal', 'Concise')),
@@ -178,8 +178,8 @@ grant update (read_at) on public.in_app_notifications to authenticated;
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
-  'iac-organisation-logos',
-  'iac-organisation-logos',
+  'organisation-logos',
+  'organisation-logos',
   false,
   5242880,
   array['image/png', 'image/jpeg', 'image/webp']::text[]
@@ -192,35 +192,3 @@ on conflict (id) do update set
 
 grant usage on schema storage to authenticated;
 grant select, insert, update, delete on storage.objects to authenticated;
-
-create policy "Users read their IAC organisation logo"
-  on storage.objects for select to authenticated
-  using (
-    bucket_id = 'iac-organisation-logos'
-    and (storage.foldername(name))[1] = auth.uid()::text
-  );
-
-create policy "Users upload their IAC organisation logo"
-  on storage.objects for insert to authenticated
-  with check (
-    bucket_id = 'iac-organisation-logos'
-    and (storage.foldername(name))[1] = auth.uid()::text
-  );
-
-create policy "Users update their IAC organisation logo"
-  on storage.objects for update to authenticated
-  using (
-    bucket_id = 'iac-organisation-logos'
-    and (storage.foldername(name))[1] = auth.uid()::text
-  )
-  with check (
-    bucket_id = 'iac-organisation-logos'
-    and (storage.foldername(name))[1] = auth.uid()::text
-  );
-
-create policy "Users delete their IAC organisation logo"
-  on storage.objects for delete to authenticated
-  using (
-    bucket_id = 'iac-organisation-logos'
-    and (storage.foldername(name))[1] = auth.uid()::text
-  );
